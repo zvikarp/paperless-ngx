@@ -1292,6 +1292,33 @@ class DocumentsOrderingFilter(OrderingFilter):
                             output_field=IntegerField(),
                         ),
                     )
+                case CustomField.FieldDataType.MULTISELECT:
+                    options = sorted(
+                        (field.extra_data or {}).get("select_options", []),
+                        key=lambda option: option["label"],
+                    )
+                    instances = CustomFieldInstance.objects.filter(
+                        document_id=OuterRef("id"),
+                        field=field,
+                    )
+                    # Sort by the alphabetically first selected label.
+                    annotation = Case(
+                        *[
+                            When(
+                                Exists(
+                                    instances.filter(
+                                        value_multiselect__select_option_contains=[
+                                            option["id"],
+                                        ],
+                                    ),
+                                ),
+                                then=Value(index),
+                            )
+                            for index, option in enumerate(options)
+                        ],
+                        default=Value(len(options)),
+                        output_field=IntegerField(),
+                    )
                 case CustomField.FieldDataType.DOCUMENTLINK:
                     annotation = Subquery(
                         CustomFieldInstance.objects.filter(
