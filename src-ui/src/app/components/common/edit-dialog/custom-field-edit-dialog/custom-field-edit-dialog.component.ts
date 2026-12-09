@@ -85,7 +85,7 @@ export class CustomFieldEditDialogComponent
     if (this.typeFieldDisabled) {
       this.objectForm.get('data_type').disable()
     }
-    if (this.object?.data_type === CustomFieldDataType.Select) {
+    if (this.isSelectionType(this.object?.data_type)) {
       this._allSelectOptions = [
         ...(this.object.extra_data.select_options ?? []),
       ]
@@ -135,13 +135,18 @@ export class CustomFieldEditDialogComponent
 
   protected getFormValues() {
     const formValues = super.getFormValues()
-    if (
-      this.objectForm.get('data_type')?.value === CustomFieldDataType.Select
-    ) {
+    if (this.isSelectionType(this.objectForm.get('data_type')?.value)) {
       // Make sure we send all select options, with updated values
       formValues.extra_data.select_options = this._allSelectOptions
     }
     return formValues
+  }
+
+  isSelectionType(type: CustomFieldDataType): boolean {
+    return (
+      type === CustomFieldDataType.Select ||
+      type === CustomFieldDataType.MultiSelect
+    )
   }
 
   getDataTypes() {

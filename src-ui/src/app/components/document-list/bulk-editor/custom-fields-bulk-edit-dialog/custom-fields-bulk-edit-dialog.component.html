@@ -15,7 +15,8 @@
     <div class="d-flex flex-column gap-2">
       @for (field of fieldsToAdd; track field.id) {
         <div class="d-flex gap-2">
-          @switch (field.data_type) {
+          @let fieldType = field.data_type;
+          @switch (fieldType === CustomFieldDataType.MultiSelect ? CustomFieldDataType.Select : fieldType) {
             @case (CustomFieldDataType.String) {
               <pngx-input-text formControlName="{{field.id}}" class="w-100" [title]="field.name" [horizontal]="true">
               </pngx-input-text>
@@ -53,7 +54,8 @@
             }
             @case (CustomFieldDataType.Select) {
               <pngx-input-select formControlName="{{field.id}}" class="w-100" [title]="field.name"
-                [items]="field.extra_data.select_options" bindLabel="label" [allowNull]="true" [horizontal]="true">
+                [items]="field.extra_data.select_options" bindLabel="label"
+                [multiple]="fieldType === CustomFieldDataType.MultiSelect" [allowNull]="true" [horizontal]="true">
               </pngx-input-select>
             }
             @case (CustomFieldDataType.LongText) {

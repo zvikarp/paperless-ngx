@@ -679,18 +679,31 @@ def process_cf_select_update(custom_field: CustomField) -> None:
     of all documents that have this custom field.
     2. If a 'Select' field option was removed, we need to nullify the custom field instances that have the option.
     """
+    if custom_field.data_type == CustomField.FieldDataType.MULTISELECT:
+        custom_field = CustomField.objects.filter(pk=custom_field.pk).first()
+        if custom_field is None:
+            return
+
     select_options = {
         option["id"]: option["label"]
-        for option in custom_field.extra_data.get("select_options", [])
+        for option in (custom_field.extra_data or {}).get("select_options", [])
     }
 
-    # Clear select values that no longer exist
-    custom_field.fields.exclude(
-        value_select__in=select_options.keys(),
-    ).update(value_select=None)
+    if custom_field.data_type == CustomField.FieldDataType.SELECT:
+        custom_field.fields.exclude(
+            value_select__in=select_options.keys(),
+        ).update(value_select=None)
 
     for cf_instance in custom_field.fields.select_related("document").iterator():
-        # Update the filename and move files if necessary
+        if custom_field.data_type == CustomField.FieldDataType.MULTISELECT:
+            value = cf_instance.value_multiselect
+            remaining = [id_ for id_ in value or [] if id_ in select_options] or None
+            if remaining != value:
+                CustomFieldInstance.objects.filter(
+                    pk=cf_instance.pk,
+                    value_multiselect=value,
+                ).update(value_multiselect=remaining)
+            add_to_index(CustomFieldInstance, cf_instance.document)
         update_filename_and_move_files(CustomFieldInstance, cf_instance)
 
 
@@ -705,7 +718,8 @@ def check_paths_and_prune_custom_fields(
     When a custom field is updated, check if we need to update any documents. Done async to avoid slowing down the save operation.
     """
     if (
-        instance.data_type == CustomField.FieldDataType.SELECT
+        instance.data_type
+        in (CustomField.FieldDataType.SELECT, CustomField.FieldDataType.MULTISELECT)
         and instance.fields.count() > 0
         and instance.extra_data
     ):  # Only select fields, for now

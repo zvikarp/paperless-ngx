@@ -128,6 +128,13 @@ export class CustomFieldDisplayComponent
     return this.docLinkDocuments?.find((d) => d.id === docId)?.title
   }
 
+  public getMultiSelectValue(): string {
+    return (this.value as string[])
+      .map((id) => this.getSelectValue(this.field, id))
+      .filter(Boolean)
+      .join(', ')
+  }
+
   public getSelectValue(field: CustomField, id: string): string {
     return field.extra_data.select_options?.find((o) => o.id === id)?.label
   }

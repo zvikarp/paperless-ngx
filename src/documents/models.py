@@ -1264,6 +1264,7 @@ class CustomField(models.Model):
         MONETARY = ("monetary", _("Monetary"))
         DOCUMENTLINK = ("documentlink", _("Document Link"))
         SELECT = ("select", _("Select"))
+        MULTISELECT = ("multiselect", _("Multi-select"))
         LONG_TEXT = ("longtext", _("Long Text"))
 
     created = models.DateTimeField(
@@ -1322,6 +1323,7 @@ class CustomFieldInstance(SoftDeleteModel):
         CustomField.FieldDataType.MONETARY: "value_monetary",
         CustomField.FieldDataType.DOCUMENTLINK: "value_document_ids",
         CustomField.FieldDataType.SELECT: "value_select",
+        CustomField.FieldDataType.MULTISELECT: "value_multiselect",
         CustomField.FieldDataType.LONG_TEXT: "value_long_text",
     }
 
@@ -1390,6 +1392,8 @@ class CustomFieldInstance(SoftDeleteModel):
 
     value_select = models.CharField(null=True, max_length=16)
 
+    value_multiselect = models.JSONField(null=True)
+
     value_long_text = models.TextField(null=True)
 
     class Meta:
@@ -1434,8 +1438,7 @@ class CustomFieldInstance(SoftDeleteModel):
         Return the value suitable for full-text indexing and display, or None
         if the value is unset.
 
-        For SELECT fields, resolves the human-readable label rather than the
-        opaque option ID stored in value_select.
+        For selection fields, resolves the human-readable labels from option IDs.
         """
         if self.value is None:
             return None
@@ -1445,6 +1448,10 @@ class CustomFieldInstance(SoftDeleteModel):
                 (o["label"] for o in options if o.get("id") == self.value),
                 None,
             )
+        if self.field.data_type == CustomField.FieldDataType.MULTISELECT:
+            options = (self.field.extra_data or {}).get("select_options", [])
+            labels = {option["id"]: option["label"] for option in options}
+            return ", ".join(labels[id_] for id_ in self.value if id_ in labels) or None
         return str(self.value)
 
 

@@ -764,30 +764,56 @@ class CustomFieldSerializer(serializers.ModelSerializer[CustomField]):
             raise serializers.ValidationError(
                 {"error": "Object violates name unique constraint"},
             )
+        data_type = attrs.get(
+            "data_type",
+            self.instance.data_type if self.instance is not None else None,
+        )
         if (
-            "data_type" in attrs
-            and attrs["data_type"] == CustomField.FieldDataType.SELECT
-        ) or (
-            self.instance
-            and self.instance.data_type == CustomField.FieldDataType.SELECT
+            self.instance is not None
+            and data_type != self.instance.data_type
+            and CustomField.FieldDataType.MULTISELECT
+            in (data_type, self.instance.data_type)
         ):
-            if (
-                "extra_data" not in attrs
-                or "select_options" not in attrs["extra_data"]
-                or not isinstance(attrs["extra_data"]["select_options"], list)
-                or len(attrs["extra_data"]["select_options"]) == 0
-                or not all(
-                    len(option.get("label", "")) > 0
-                    for option in attrs["extra_data"]["select_options"]
-                )
+            raise serializers.ValidationError(
+                {"data_type": "The type of a multi-select field cannot be changed."},
+            )
+        if data_type in (
+            CustomField.FieldDataType.SELECT,
+            CustomField.FieldDataType.MULTISELECT,
+        ):
+            extra_data = attrs.get(
+                "extra_data",
+                self.instance.extra_data
+                if self.instance is not None
+                and data_type == CustomField.FieldDataType.MULTISELECT
+                else None,
+            )
+            options = (
+                extra_data.get("select_options") if isinstance(extra_data, dict) else None
+            )
+            if not isinstance(options, list) or not options or not all(
+                isinstance(option, dict)
+                and isinstance(option.get("label"), str)
+                and option["label"]
+                for option in options
             ):
                 raise serializers.ValidationError(
                     {"error": "extra_data.select_options must be a valid list"},
                 )
             # labels are valid, generate ids if not present
-            for option in attrs["extra_data"]["select_options"]:
-                if option.get("id") is None:
-                    option["id"] = get_random_string(length=16)
+            if "extra_data" in attrs:
+                for option in options:
+                    if option.get("id") is None:
+                        option["id"] = get_random_string(length=16)
+            if data_type == CustomField.FieldDataType.MULTISELECT:
+                ids = [option["id"] for option in options]
+                valid_ids = all(
+                    isinstance(id_, str) and 0 < len(id_) <= 16 for id_ in ids
+                )
+                if not valid_ids or len(set(ids)) != len(ids):
+                    raise serializers.ValidationError(
+                        {"error": "Select option IDs must be unique strings of up to 16 characters"},
+                    )
         elif (
             "data_type" in attrs
             and attrs["data_type"] == CustomField.FieldDataType.MONETARY
@@ -868,7 +894,7 @@ class CustomFieldInstanceSerializer(serializers.ModelSerializer[CustomFieldInsta
         )
         return instance
 
-    def get_value(self, obj: CustomFieldInstance) -> str | int | float | dict | None:
+    def get_value(self, obj: CustomFieldInstance) -> str | int | float | dict | list | None:
         return obj.value
 
     def validate(self, data):
@@ -925,6 +951,21 @@ class CustomFieldInstanceSerializer(serializers.ModelSerializer[CustomFieldInsta
                     raise serializers.ValidationError(
                         f"Value must be an id of an element in {select_options}",
                     )
+            elif field.data_type == CustomField.FieldDataType.MULTISELECT:
+                value = data["value"]
+                options = (field.extra_data or {}).get("select_options", [])
+                option_ids = {option["id"] for option in options}
+                if not isinstance(value, list) or any(
+                    not isinstance(id_, str) or id_ not in option_ids for id_ in value
+                ):
+                    raise serializers.ValidationError(
+                        "Value must be a list of valid select option IDs.",
+                    )
+                if len(value) != len(set(value)):
+                    raise serializers.ValidationError(
+                        "Select option IDs must be unique.",
+                    )
+                data["value"] = value or None
             elif field.data_type == CustomField.FieldDataType.DOCUMENTLINK:
                 if not (isinstance(data["value"], list) or data["value"] is None):
                     raise serializers.ValidationError(
@@ -2390,13 +2431,17 @@ class PostDocumentSerializer(serializers.Serializer[dict[str, Any]]):
                         _("Custom field with id %(id)s does not exist")
                         % {"id": field_id_int},
                     )
-                custom_field_serializer.validate(
+                validated = custom_field_serializer.validate(
                     {
                         "field": field,
                         "value": value,
                     },
                 )
-                normalized[field_id_int] = value
+                normalized[field_id_int] = (
+                    validated["value"]
+                    if field.data_type == CustomField.FieldDataType.MULTISELECT
+                    else value
+                )
             return normalized
         elif isinstance(custom_fields, list):
             try:

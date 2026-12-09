@@ -24,6 +24,7 @@ from django.db.models import Subquery
 from django.db.models import Sum
 from django.db.models import Value
 from django.db.models import When
+from django.db.models.fields.json import DataContains
 from django.db.models.functions import Cast
 from django.db.models.functions import NullIf
 from django.utils import timezone
@@ -374,7 +375,7 @@ class DateQueryField(serializers.DateField):
 
 class SelectField(serializers.CharField):
     def __init__(self, custom_field: CustomField) -> None:
-        self._options = custom_field.extra_data["select_options"]
+        self._options = (custom_field.extra_data or {}).get("select_options", [])
         super().__init__(max_length=16)
 
     def to_internal_value(self, data):
@@ -415,6 +416,24 @@ def handle_validation_prefix(func: Callable):
     return wrapper
 
 
+class SelectOptionContains(DataContains):
+    """Match a single option ID in a JSON array, including on SQLite."""
+
+    lookup_name = "select_option_contains"
+
+    def as_sqlite(self, compiler, connection):
+        lhs, params = self.process_lhs(compiler, connection)
+        return (
+            f"EXISTS (SELECT 1 FROM json_each({lhs}) WHERE json_each.value = %s)",
+            (*params, self.rhs[0]),
+        )
+
+
+CustomFieldInstance._meta.get_field("value_multiselect").register_lookup(
+    SelectOptionContains,
+)
+
+
 class CustomFieldQueryParser:
     EXPR_BY_CATEGORY = {
         "basic": ["exact", "in", "isnull", "exists"],
@@ -431,6 +450,8 @@ class CustomFieldQueryParser:
             "range",
         ],
         "containment": ["contains"],
+        "presence": ["isnull", "exists"],
+        "multiselect": ["contains_any", "contains_all"],
     }
 
     SUPPORTED_EXPR_CATEGORIES = {
@@ -443,6 +464,7 @@ class CustomFieldQueryParser:
         CustomField.FieldDataType.MONETARY: ("basic", "string", "arithmetic"),
         CustomField.FieldDataType.DOCUMENTLINK: ("basic", "containment"),
         CustomField.FieldDataType.SELECT: ("basic",),
+        CustomField.FieldDataType.MULTISELECT: ("presence", "multiselect"),
         CustomField.FieldDataType.LONG_TEXT: ("basic", "string"),
     }
 
@@ -617,9 +639,20 @@ class CustomFieldQueryParser:
             query = Q(**{f"{annotation_name}__{query_op}": 0})
         else:
             # Check if 1) custom field name matches, and 2) value satisfies condition
-            field_filter = has_field & Q(
-                **{f"custom_fields__{value_field_name}__{op}": value},
-            )
+            if op in self.EXPR_BY_CATEGORY["multiselect"]:
+                combine = operator.or_ if op == "contains_any" else operator.and_
+                condition = functools.reduce(
+                    combine,
+                    (
+                        Q(custom_fields__value_multiselect__select_option_contains=[id_])
+                        for id_ in value
+                    ),
+                )
+            else:
+                condition = Q(
+                    **{f"custom_fields__{value_field_name}__{op}": value},
+                )
+            field_filter = has_field & condition
             # Annotate how many matching custom fields each document has
             annotation = Count("custom_fields", filter=field_filter)
             # Filter document by count
@@ -706,6 +739,11 @@ class CustomFieldQueryParser:
         elif custom_field.data_type == CustomField.FieldDataType.DOCUMENTLINK:
             # We can be more specific here and make sure the value is a list.
             field = serializers.ListField(child=serializers.IntegerField())
+        elif custom_field.data_type == CustomField.FieldDataType.MULTISELECT:
+            field = serializers.ListField(
+                child=SelectField(custom_field),
+                allow_empty=False,
+            )
         elif custom_field.data_type == CustomField.FieldDataType.SELECT:
             # We use this custom field to permit SELECT option names.
             field = SelectField(custom_field)

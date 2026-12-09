@@ -941,6 +941,56 @@ class TestCustomFieldsAPI(DirectoriesMixin, APITestCase):
         self.assertEqual(CustomFieldInstance.objects.count(), 0)
         self.assertEqual(len(doc.custom_fields.all()), 0)
 
+    def test_multiselect_custom_field_round_trip_and_validation(self) -> None:
+        response = self.client.post(
+            self.ENDPOINT,
+            {
+                "data_type": "multiselect",
+                "name": "Categories",
+                "extra_data": {
+                    "select_options": [{"label": "First"}, {"label": "Second"}],
+                },
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        field = response.json()
+        options = [option["id"] for option in field["extra_data"]["select_options"]]
+        self.assertEqual(len(set(options)), 2)
+        document = Document.objects.create(
+            title="Multi-select document",
+            content="the content",
+            checksum="multiselect-round-trip",
+            mime_type="application/pdf",
+        )
+        endpoint = f"/api/documents/{document.id}/"
+        response = self.client.patch(
+            endpoint,
+            {"custom_fields": [{"field": field["id"], "value": options}]},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.assertEqual(response.json()["custom_fields"][0]["value"], options)
+        self.assertEqual(document.custom_fields.get().value_for_search, "First, Second")
+
+        for value in (options[0], [options[0], "invalid"], [options[0]] * 2, [{}]):
+            with self.subTest(value=value):
+                response = self.client.patch(
+                    endpoint,
+                    {"custom_fields": [{"field": field["id"], "value": value}]},
+                    format="json",
+                )
+                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(document.custom_fields.get().value, options)
+
+        response = self.client.patch(
+            endpoint,
+            {"custom_fields": [{"field": field["id"], "value": []}]},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.assertIsNone(document.custom_fields.get().value)
+
     def test_custom_field_value_documentlink_validation(self) -> None:
         """
         GIVEN:

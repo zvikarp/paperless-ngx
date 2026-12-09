@@ -115,6 +115,22 @@
   }
 </ng-template>
 
+<ng-template #selectOptions let-atom="atom">
+  <ng-select
+    class="paperless-input-select rounded-end"
+    [items]="getSelectOptionsForField(atom.field)"
+    bindLabel="label"
+    bindValue="id"
+    [(ngModel)]="atom.value"
+    [ngModelOptions]="{standalone: true}"
+    [disabled]="disabled"
+    [multiple]="true"
+    [searchFn]="selectOptionSearchFn"
+    [appendTo]="selectAppendTo"
+    (mousedown)="$event.stopImmediatePropagation()"
+  ></ng-select>
+</ng-template>
+
 <ng-template #queryAtom let-atom="atom">
   <label class="visually-hidden" [for]="atom.id + '_operator'" i18n>Operator</label>
   <div class="input-group input-group-sm">
@@ -164,19 +180,13 @@
         <pngx-input-document-link [(ngModel)]="atom.value" [ngModelOptions]="{standalone: true}" class="w-25 form-select doc-link-select p-0" placeholder="Search docs..." i18n-placeholder [minimal]="true" [appendTo]="selectAppendTo"></pngx-input-document-link>
       }
       @case (CustomFieldQueryOperator.In) {
-        <ng-select
-          class="paperless-input-select rounded-end"
-          [items]="getSelectOptionsForField(atom.field)"
-          bindLabel="label"
-          bindValue="id"
-          [(ngModel)]="atom.value"
-          [ngModelOptions]="{standalone: true}"
-          [disabled]="disabled"
-          [multiple]="true"
-          [searchFn]="selectOptionSearchFn"
-          [appendTo]="selectAppendTo"
-          (mousedown)="$event.stopImmediatePropagation()"
-        ></ng-select>
+        <ng-container *ngTemplateOutlet="selectOptions; context: { atom: atom }"></ng-container>
+      }
+      @case (CustomFieldQueryOperator.ContainsAny) {
+        <ng-container *ngTemplateOutlet="selectOptions; context: { atom: atom }"></ng-container>
+      }
+      @case (CustomFieldQueryOperator.ContainsAll) {
+        <ng-container *ngTemplateOutlet="selectOptions; context: { atom: atom }"></ng-container>
       }
       @case (CustomFieldQueryOperator.Exact) {
         <ng-container *ngTemplateOutlet="comparisonValueTemplate; context: { atom: atom }"></ng-container>

@@ -843,3 +843,53 @@ class TestCustomFieldsSearch(DirectoriesMixin, APITestCase):
             ["custom_field_query", "1", "20"],
             "Maximum number of query conditions exceeded",
         )
+
+class TestMultiSelectFieldQuery(DirectoriesMixin, APITestCase):
+    def test_contains_any_and_all(self):
+        self.client.force_authenticate(
+            user=UserFactory(username="multiselect_admin", superuser=True),
+        )
+        field = CustomField.objects.create(
+            name="Categories",
+            data_type=CustomField.FieldDataType.MULTISELECT,
+            extra_data={
+                "select_options": [
+                    {"id": "a-123", "label": "Alpha"},
+                    {"id": "b-456", "label": "Beta"},
+                    {"id": "a-123-extra", "label": "Gamma"},
+                ],
+            },
+        )
+        documents = []
+        for index, options in enumerate(
+            [["a-123"], ["a-123", "b-456"], ["a-123-extra"], None],
+        ):
+            document = Document.objects.create(
+                title=f"Document {index}",
+                checksum=f"multiselect-filter-{index}",
+            )
+            CustomFieldInstance.objects.create(
+                document=document,
+                field=field,
+                value_multiselect=options,
+            )
+            documents.append(document.pk)
+
+        for operator, expected in (
+            ("contains_any", documents[:2]),
+            ("contains_all", documents[1:2]),
+        ):
+            with self.subTest(operator=operator):
+                response = self.client.get(
+                    "/api/documents/",
+                    {
+                        "custom_field_query": json.dumps(
+                            [field.pk, operator, ["Alpha", "b-456"]],
+                        ),
+                    },
+                )
+                self.assertEqual(response.status_code, 200, response.data)
+                self.assertCountEqual(
+                    [document["id"] for document in response.json()["results"]],
+                    expected,
+                )

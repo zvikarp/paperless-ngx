@@ -10,6 +10,7 @@ export enum CustomFieldDataType {
   Monetary = 'monetary',
   DocumentLink = 'documentlink',
   Select = 'select',
+  MultiSelect = 'multiselect',
   LongText = 'longtext',
 }
 
@@ -49,6 +50,10 @@ export const DATA_TYPE_LABELS = [
   {
     id: CustomFieldDataType.Select,
     name: $localize`Select`,
+  },
+  {
+    id: CustomFieldDataType.MultiSelect,
+    name: $localize`Multi-select`,
   },
   {
     id: CustomFieldDataType.LongText,

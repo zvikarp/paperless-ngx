@@ -12,6 +12,8 @@ export enum CustomFieldQueryOperator {
   IsNull = 'isnull',
   Exists = 'exists',
   Contains = 'contains',
+  ContainsAny = 'contains_any',
+  ContainsAll = 'contains_all',
   IContains = 'icontains',
   GreaterThan = 'gt',
   GreaterThanOrEqual = 'gte',
@@ -26,6 +28,8 @@ export const CUSTOM_FIELD_QUERY_OPERATOR_LABELS = {
   [CustomFieldQueryOperator.IsNull]: $localize`Is null`,
   [CustomFieldQueryOperator.Exists]: $localize`Exists`,
   [CustomFieldQueryOperator.Contains]: $localize`Contains`,
+  [CustomFieldQueryOperator.ContainsAny]: $localize`Contains any`,
+  [CustomFieldQueryOperator.ContainsAll]: $localize`Contains all`,
   [CustomFieldQueryOperator.IContains]: $localize`Contains (case-insensitive)`,
   [CustomFieldQueryOperator.GreaterThan]: $localize`Greater than`,
   [CustomFieldQueryOperator.GreaterThanOrEqual]: $localize`Greater than or equal to`,
@@ -40,6 +44,7 @@ export enum CustomFieldQueryOperatorGroups {
   String = 'string',
   Arithmetic = 'arithmetic',
   Containment = 'containment',
+  MultiSelect = 'multiselect',
   Subset = 'subset',
   Date = 'date',
 }
@@ -60,6 +65,10 @@ export const CUSTOM_FIELD_QUERY_OPERATORS_BY_GROUP = {
   ],
   [CustomFieldQueryOperatorGroups.Containment]: [
     CustomFieldQueryOperator.Contains,
+  ],
+  [CustomFieldQueryOperatorGroups.MultiSelect]: [
+    CustomFieldQueryOperator.ContainsAny,
+    CustomFieldQueryOperator.ContainsAll,
   ],
   [CustomFieldQueryOperatorGroups.Subset]: [CustomFieldQueryOperator.In],
   [CustomFieldQueryOperatorGroups.Date]: [
@@ -114,6 +123,10 @@ export const CUSTOM_FIELD_QUERY_OPERATOR_GROUPS_BY_TYPE = {
     CustomFieldQueryOperatorGroups.Exact,
     CustomFieldQueryOperatorGroups.Subset,
   ],
+  [CustomFieldDataType.MultiSelect]: [
+    CustomFieldQueryOperatorGroups.Basic,
+    CustomFieldQueryOperatorGroups.MultiSelect,
+  ],
   [CustomFieldDataType.LongText]: [
     CustomFieldQueryOperatorGroups.Basic,
     CustomFieldQueryOperatorGroups.String,
@@ -130,6 +143,8 @@ export const CUSTOM_FIELD_QUERY_VALUE_TYPES_BY_OPERATOR = {
   [CustomFieldQueryOperator.GreaterThan]: 'number',
   [CustomFieldQueryOperator.LessThan]: 'number',
   [CustomFieldQueryOperator.Contains]: 'array',
+  [CustomFieldQueryOperator.ContainsAny]: 'array',
+  [CustomFieldQueryOperator.ContainsAll]: 'array',
   [CustomFieldQueryOperator.In]: 'array',
 }
 
